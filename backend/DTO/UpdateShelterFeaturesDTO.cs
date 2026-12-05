@@ -9,8 +9,8 @@ namespace DTO
 {
     public class UpdateShelterFeaturesDTO
     {
-        // רק המאפיינים שהמשתמשת רוצה לתקן (PreferenceId + האם קיים במקלט)
-        [MinLength(1)]
+        // רק המאפיינים שהמשתמש רוצה לתקן (PreferenceId + האם קיים במקלט)
+        [MinLength(1, ErrorMessage = "יש לסמן לפחות מאפיין אחד לעדכון")]
         public List<ShelterFeatureUpdateDTO> Features { get; set; } = new();
     }
 }

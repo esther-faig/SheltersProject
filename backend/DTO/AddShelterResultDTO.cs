@@ -25,6 +25,9 @@ namespace DTO
         public string Address { get; set; } = "";
         public string ShelterType { get; set; } = "";
         public double DistanceMeters { get; set; }
+        public int? Floor { get; set; }
+        public string? Apartment { get; set; }
+
 
         // true = מקלט ציבורי או של המשתמש עצמו (מותר להציג שם וכתובת)
         public bool DetailsVisible { get; set; }

@@ -9,6 +9,7 @@ import {
 } from '../utils/pickedPreferences';
 import Icon, { featureIcon } from './Icon';
 import ShelterIllustration from './ShelterIllustration';
+import { formatInside } from './ShelterSource';
 import { selectIsAdmin } from '../store/auth/authSelectors';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { fetchMe, saveMyPreferences } from '../store/profile/profileThunks';
@@ -40,6 +41,7 @@ function ProfileScreen() {
   const [picked, setPicked] = useState<PickedPreference[]>([]);
   const [saveError, setSaveError] = useState('');
   const [deleteError, setDeleteError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
 
   useEffect(() => {
@@ -65,18 +67,23 @@ function ProfileScreen() {
       await dispatch(fetchMe()).unwrap();
       setEditing(false);
     } catch (err) {
-      setSaveError((err as { message: string }).message);
+      setSaveError((err as { message: string }).message || 'שמירת ההעדפות נכשלה. נסו שוב.');
     }
   }
 
-  function removePref(id: number) {
+  async function removePref(id: number) {
     if (!user) return;
 
     const remaining = user.preferences
       .filter((p) => p.preferenceId !== id)
       .sort((a, b) => a.priority - b.priority);
 
-    dispatch(saveMyPreferences(toPriorityList(remaining)));
+    setActionError('');
+    try {
+      await dispatch(saveMyPreferences(toPriorityList(remaining))).unwrap();
+    } catch (err) {
+      setActionError((err as { message: string }).message || 'הסרת ההעדפה נכשלה. נסו שוב.');
+    }
   }
 
   async function handleDelete(id: number, name: string) {
@@ -89,7 +96,16 @@ function ProfileScreen() {
     try {
       await dispatch(deleteShelter(id)).unwrap();
     } catch (err) {
-      setDeleteError((err as { message: string }).message);
+      setDeleteError((err as { message: string }).message || 'מחיקת המקלט נכשלה. נסו שוב.');
+    }
+  }
+
+  async function toggleActive(id: number, isActive: boolean) {
+    setDeleteError('');
+    try {
+      await dispatch(setShelterActive({ id, isActive })).unwrap();
+    } catch (err) {
+      setDeleteError((err as { message: string }).message || 'עדכון הזמינות נכשל. נסו שוב.');
     }
   }
 
@@ -200,7 +216,7 @@ function ProfileScreen() {
               <h3 style={{ fontSize: 22 }}>ההעדפות שלי</h3>
 
               {!editing && (
-                <button className="btn small" onClick={startEdit}>
+                <button className="btn small" type="button" onClick={startEdit}>
                   <span className="sh">
                     <Icon name="edit" />
                   </span>
@@ -208,6 +224,8 @@ function ProfileScreen() {
                 </button>
               )}
             </div>
+
+            {actionError && <div className="err" role="alert">{actionError}</div>}
 
             {editing ? (
               <>
@@ -219,11 +237,12 @@ function ProfileScreen() {
                   />
                 </div>
 
-                {saveError && <div className="err">{saveError}</div>}
+                {saveError && <div className="err" role="alert">{saveError}</div>}
 
                 <div className="actions">
                   <button
                     className="btn primary small"
+                    type="button"
                     onClick={handleSave}
                   >
                     <span className="sh">
@@ -234,6 +253,7 @@ function ProfileScreen() {
 
                   <button
                     className="btn small"
+                    type="button"
                     onClick={() => setEditing(false)}
                   >
                     ביטול
@@ -278,7 +298,7 @@ function ProfileScreen() {
               </Link>
             </div>
 
-            {deleteError && <div className="err">{deleteError}</div>}
+            {deleteError && <div className="err" role="alert">{deleteError}</div>}
 
             {shelters.length > 0 ? (
               shelters.map((s) => {
@@ -286,6 +306,7 @@ function ProfileScreen() {
                   label: s.status,
                   className: 'bad',
                 };
+                const inside = formatInside(s.floor, s.apartment);
 
                 return (
                   <div className="my-sh" key={s.shelterId}>
@@ -321,6 +342,10 @@ function ProfileScreen() {
 
                       <div className="hint">{s.address}</div>
 
+                      <div className="hint">
+                        {inside ?? 'לא צוינה קומה. ערכו את המקלט כדי להוסיף, כדי שמי שמגיע ידע לאן ללכת'}
+                      </div>
+
                       {/* סיבת דחייה, אם קיימת */}
                       {s.status === 'Rejected' && s.rejectionReason && (
                         <div className="hint">
@@ -331,7 +356,6 @@ function ProfileScreen() {
 
                     {/* כפתורי פעולות למקלט — אייקונים עם הסבר בריחוף */}
                     <div className="my-sh-actions">
-                      {/* עריכת מקלט */}
                       <button
                         type="button"
                         className="icon-act"
@@ -342,25 +366,16 @@ function ProfileScreen() {
                         <Icon name="edit" />
                       </button>
 
-                      {/* השבתה זמנית או הפעלה */}
                       <button
                         type="button"
                         className="icon-act"
                         data-tip={s.isActive ? 'השבתה זמנית' : 'הפעלה'}
                         aria-label={s.isActive ? 'השבתה זמנית' : 'הפעלה'}
-                        onClick={() =>
-                          dispatch(
-                            setShelterActive({
-                              id: s.shelterId,
-                              isActive: !s.isActive,
-                            })
-                          )
-                        }
+                        onClick={() => toggleActive(s.shelterId, !s.isActive)}
                       >
                         <Icon name={s.isActive ? 'pause' : 'play'} />
                       </button>
 
-                      {/* מחיקת מקלט */}
                       <button
                         type="button"
                         className="icon-act danger"

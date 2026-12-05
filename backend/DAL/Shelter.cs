@@ -32,7 +32,12 @@ namespace DAL
         public double Longitude { get; set; }
 
         public int? MaxCapacity { get; set; }
-
+        // הקומה שבה נמצא המקלט: 0 = קרקע, מספר שלילי = מרתף/חניון.
+        // null רק במקלטים ציבוריים מיובאים או במקלטים ישנים שנשמרו לפני שהשדה נוסף
+        public int? Floor { get; set; }
+        // דירה / כניסה / הנחיית הגעה קצרה (למשל: "כניסה ב׳, דירה 5"). לא חובה
+        [MaxLength(50)]
+        public string? Apartment { get; set; }
         public ShelterStatus Status { get; set; } = ShelterStatus.Pending;
         public bool IsActive { get; set; }= true; // false = בעל המקלט ביטל אותו זמנית. מקלט לא פעיל לא מוצג בחיפוש בכלל
         // סיבת הדחייה (אם המנהל דחה את המקלט)

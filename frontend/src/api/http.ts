@@ -11,12 +11,15 @@ const HEBREW = /[\u0590-\u05FF]/;
 const NETWORK_ERROR = 'לא ניתן להתחבר לשרת. בדקו את החיבור לאינטרנט ונסו שוב';
 const SERVER_ERROR = 'אירעה שגיאה בשרת. נסו שוב מאוחר יותר';
 const STATUS_MESSAGES: Record<number, string> = {
-  400: 'הנתונים שנשלחו אינם תקינים',
+  400: 'הנתונים שנשלחו אינם תקינים. בדקו את השדות ונסו שוב',
   401: 'נדרשת התחברות',
   403: 'אין לך הרשאה לבצע פעולה זו',
   404: 'הפריט המבוקש לא נמצא',
+  405: 'הפעולה אינה נתמכת',
   409: 'הפעולה מתנגשת עם נתונים קיימים',
   413: 'הקובץ גדול מדי',
+  415: 'סוג הקובץ אינו נתמך',
+  422: 'הנתונים שנשלחו אינם תקינים',
   429: 'יותר מדי בקשות. נסו שוב בעוד רגע',
 };
 
@@ -29,7 +32,7 @@ function toHebrewMessage(status: number, raw: string): string {
     // לא JSON: משתמשים בטקסט כמו שהוא
   }
   if (message && HEBREW.test(message)) return message;
-  return STATUS_MESSAGES[status] ?? (status >= 500 ? SERVER_ERROR : `שגיאה ${status}`);
+  return STATUS_MESSAGES[status] ?? (status >= 500 ? SERVER_ERROR : `אירעה שגיאה (קוד ${status})`);
 }
 
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -62,5 +65,10 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   }
 
   const text = await response.text();        // register ו-204 חוזרים בלי גוף
-  return (text ? JSON.parse(text) : undefined) as T;
+  if (!text) return undefined as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new Error(SERVER_ERROR);
+  }
 }

@@ -12,7 +12,9 @@ export interface SharedShelter {
   status: string;      // Pending | Approved | Rejected
   isActive: boolean;
   rejectionReason?: string | null;
-  files: string[];  
+  floor?: number | null;
+  apartment?: string | null;
+  files: string[];
 }
 export interface UserProfile {
   userId: number;

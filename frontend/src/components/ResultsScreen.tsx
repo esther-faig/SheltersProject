@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react';
 import {
   Link,
@@ -13,12 +12,12 @@ import RealMap, { type MapPoint } from './RealMap';
 import ShelterIllustration from './ShelterIllustration';
 
 import {
+  FloorInfo,
   ShelterSourceBadge,
   ShelterSourceNote,
   TypeChip,
   formatDistance,
   formatTravel,
-  
 } from './ShelterSource';
 
 import {
@@ -67,7 +66,7 @@ function ResultsScreen() {
   const coords = state.coords;
   const results = response.results ?? [];
   const deadline =
-  response.maxSecondsToReach > 0 ? startedAt + response.maxSecondsToReach * 1000 : null;
+    response.maxSecondsToReach > 0 ? startedAt + response.maxSecondsToReach * 1000 : null;
 
   const markers: MapPoint[] = results.map((shelter) => ({
     id: shelter.shelterId,
@@ -91,9 +90,7 @@ function ResultsScreen() {
       setResponse(next);
       setByCar(true);
     } catch (err) {
-      setError(
-        (err as Error).message || 'החיפוש נכשל. נסו שוב.'
-      );
+      setError((err as Error).message || 'החיפוש נכשל. נסו שוב.');
     } finally {
       setSearching(false);
     }
@@ -110,9 +107,7 @@ function ResultsScreen() {
         <Icon name="car" />
       </span>
 
-      {searching
-        ? 'מחפש...'
-        : 'אני ברכב — חפש מקלטים רחוקים יותר'}
+      {searching ? 'מחפש...' : 'אני ברכב — חפש מקלטים רחוקים יותר'}
     </button>
   );
 
@@ -180,9 +175,7 @@ function ResultsScreen() {
                   <Icon name="alert" />
                 </span>
 
-                <h3 style={{ fontSize: 24 }}>
-                  לא נמצא מקלט מתאים
-                </h3>
+                <h3 style={{ fontSize: 24 }}>לא נמצא מקלט מתאים</h3>
 
                 <p>{response.message}</p>
 
@@ -209,9 +202,7 @@ function ResultsScreen() {
                           </span>
                         ))}
 
-                      <small>
-                        מקור: {response.emergencyGuidance.source}
-                      </small>
+                      <small>מקור: {response.emergencyGuidance.source}</small>
                     </span>
                   </div>
                 )}
@@ -261,6 +252,7 @@ function ResultsScreen() {
                 <ShelterResultCard
                   shelter={results[0]}
                   byCar={byCar}
+                  coords={coords}
                   recommended
                 />
 
@@ -280,6 +272,7 @@ function ResultsScreen() {
                         key={shelter.shelterId}
                         shelter={shelter}
                         byCar={byCar}
+                        coords={coords}
                       />
                     ))}
                   </>
@@ -308,7 +301,9 @@ function ResultsScreen() {
     </section>
   );
 }
-const remaining = (deadline: number) => Math.max(0, Math.round((deadline - Date.now()) / 1000));
+
+const remaining = (deadline: number) =>
+  Math.max(0, Math.round((deadline - Date.now()) / 1000));
 
 function Countdown({ deadline }: { deadline: number }) {
   const [left, setLeft] = useState(() => remaining(deadline));
@@ -339,12 +334,14 @@ function Countdown({ deadline }: { deadline: number }) {
 type CardProps = {
   shelter: ShelterSearchResult;
   byCar: boolean;
+  coords: Coords;
   recommended?: boolean;
 };
 
 function ShelterResultCard({
   shelter,
   byCar,
+  coords,
   recommended = false,
 }: CardProps) {
   const available = (shelter.features ?? []).filter(
@@ -400,13 +397,17 @@ function ShelterResultCard({
             </span>
           </div>
 
+          {/* קומה ודירה: מוצג תמיד, כדי שיידעו לאן ללכת */}
+          <FloorInfo
+            floor={shelter.floor}
+            apartment={shelter.apartment}
+            isImported={shelter.isImported}
+          />
+
           {available.length > 0 && (
-            <div className="chips">
+            <div className="chips" style={{ marginTop: 10 }}>
               {available.map((feature) => (
-                <span
-                  className="chip ok"
-                  key={feature.preferenceId}
-                >
+                <span className="chip ok" key={feature.preferenceId}>
                   <Icon name="check" />
                   {feature.name}
                 </span>
@@ -417,9 +418,7 @@ function ShelterResultCard({
           {shelter.matchReasons?.length > 0 && (
             <ul className="reasons">
               {shelter.matchReasons.map((reason, index) => (
-                <li key={`${shelter.shelterId}-${index}`}>
-                  {reason}
-                </li>
+                <li key={`${shelter.shelterId}-${index}`}>{reason}</li>
               ))}
             </ul>
           )}
@@ -428,13 +427,9 @@ function ShelterResultCard({
 
           <div className="sh-actions">
             <Link
-              className={
-                recommended
-                  ? 'btn primary small'
-                  : 'btn soft small'
-              }
+              className={recommended ? 'btn primary small' : 'btn soft small'}
               to={`/shelter/${shelter.shelterId}`}
-              state={{ shelter, byCar }}
+              state={{ shelter, byCar, coords }}
             >
               <span className="sh">
                 <Icon name="nav" />

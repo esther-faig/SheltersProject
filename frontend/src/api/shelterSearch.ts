@@ -1,4 +1,3 @@
-
 import { request } from './http';
 
 export type TravelMode = 'WALKING' | 'DRIVING';
@@ -12,6 +11,9 @@ export interface ShelterSearchResult {
 
   latitude: number;
   longitude: number;
+
+  floor: number | null;
+  apartment: string | null;
 
   isImported: boolean;
 

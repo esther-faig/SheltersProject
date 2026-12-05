@@ -21,7 +21,7 @@ namespace DAL
         public DbSet<ShelterFeature> ShelterFeature { get; set; }
         public DbSet<AlertZone> AlertZone { get; set; }
         public DbSet<ProtectionTime> ProtectionTime { get; set; }
-
+        public DbSet<ShelterFeatureVote> ShelterFeatureVote { get; set; }
         //יצירת המסד נתונים
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -86,6 +86,26 @@ namespace DAL
                 .HasOne(sf => sf.Preference)
                 .WithMany(p => p.ShelterFeatures)
                 .HasForeignKey(sf => sf.PreferenceId)
+                .OnDelete(DeleteBehavior.Restrict);
+            // הצבעה אחת לכל משתמש על כל מאפיין בכל מקלט
+            modelBuilder.Entity<ShelterFeatureVote>()
+                .HasIndex(v => new { v.ShelterId, v.PreferenceId, v.UserId })
+                .IsUnique();
+
+            modelBuilder.Entity<ShelterFeatureVote>()
+                .HasOne(v => v.Shelter).WithMany()
+                .HasForeignKey(v => v.ShelterId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // Restrict ולא Cascade: אחרת SQL Server מוחה על "multiple cascade paths" (User -> Shelter -> Vote וגם User -> Vote)
+            modelBuilder.Entity<ShelterFeatureVote>()
+                .HasOne(v => v.User).WithMany()
+                .HasForeignKey(v => v.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            modelBuilder.Entity<ShelterFeatureVote>()
+                .HasOne(v => v.Preference).WithMany()
+                .HasForeignKey(v => v.PreferenceId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             // ───────── נתוני התחלה: סוגי ההעדפות מהאפיון ─────────

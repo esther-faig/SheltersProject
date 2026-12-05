@@ -10,7 +10,7 @@ namespace SheltersProject
         {
             var value = user.FindFirstValue(ClaimTypes.NameIdentifier);
             if (!int.TryParse(value, out var id))
-                throw new InvalidOperationException("User id claim is missing.");
+                throw new UnauthorizedAccessException("נדרשת התחברות מחדש");
             return id;
         }
 

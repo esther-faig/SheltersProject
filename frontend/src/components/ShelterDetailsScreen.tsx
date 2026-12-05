@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import Icon, { featureIcon } from './Icon';
 import RealMap from './RealMap';
 import {
+  FloorInfo,
   ShelterSourceBadge,
   ShelterSourceNote,
   TypeChip,
@@ -46,7 +47,7 @@ function ShelterDetailsScreen() {
   const [draft, setDraft] = useState<Record<number, Tri>>({});
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState('');
-  const [saved, setSaved] = useState(false);
+  const [savedMsg, setSavedMsg] = useState('');
 
   // כניסה ישירה לכתובת (בלי לעבור בחיפוש): טוענים מהשרת
   useEffect(() => {
@@ -105,30 +106,37 @@ function ShelterDetailsScreen() {
     });
     setDraft(next);
     setMessage('');
-    setSaved(false);
+    setSavedMsg('');
     setEditing(true);
   }
 
   async function handleSave() {
-    // "לא ידוע" לא נשלח: אין מה לעדכן
-    const features = prefs
+    // שולחים רק מאפיינים שהמשתמש שינה ביחס למה שמוצג עכשיו. "לא ידוע" לא נשלח
+    const changed = prefs
       .filter((p) => draft[p.preferenceId] && draft[p.preferenceId] !== 'unknown')
-      .map((p) => ({ preferenceId: p.preferenceId, isAvailable: draft[p.preferenceId] === 'yes' }));
+      .filter((p) => {
+        const f = current.features.find((x) => x.preferenceId === p.preferenceId);
+        return f?.isAvailable !== (draft[p.preferenceId] === 'yes');
+      })
+      .map((p) => ({
+        preferenceId: p.preferenceId,
+        isAvailable: draft[p.preferenceId] === 'yes',
+      }));
 
-    if (features.length === 0) {
-      setMessage('סמנו לפחות מאפיין אחד (יש / אין)');
+    if (changed.length === 0) {
+      setMessage('לא שינית אף מאפיין. סמנו "יש" או "אין" במאפיין שרוצים לתקן.');
       return;
     }
 
     setSaving(true);
     setMessage('');
     try {
-      const updated = await updateShelterFeatures(current.shelterId, features);
-      setShelter({ ...current, features: updated.features });
+      const result = await updateShelterFeatures(current.shelterId, changed);
+      setShelter({ ...current, features: result.shelter.features });
       setEditing(false);
-      setSaved(true);
+      setSavedMsg(result.message);
     } catch (err) {
-      setMessage((err as Error).message || 'העדכון נכשל');
+      setMessage((err as Error).message || 'שליחת ההצעה נכשלה. נסו שוב בעוד רגע.');
     } finally {
       setSaving(false);
     }
@@ -158,7 +166,9 @@ function ShelterDetailsScreen() {
               </div>
 
               <div className="meta" style={{ fontSize: 15 }}>
-                {current.address && <span><Icon name="pin" />{current.address}, {current.city}</span>}
+                {current.address && (
+                  <span><Icon name="pin" />{current.address}, {current.city}</span>
+                )}
                 {fromSearch && (
                   <>
                     <span><Icon name="pin" />{formatDistance(current.distanceMeters)}</span>
@@ -170,7 +180,14 @@ function ShelterDetailsScreen() {
                 )}
               </div>
 
-              <span className="lbl">מאפיינים</span>
+              {/* קומה ודירה */}
+              <FloorInfo
+                floor={current.floor}
+                apartment={current.apartment}
+                isImported={current.isImported}
+              />
+
+              <span className="lbl" style={{ marginTop: 14 }}>מאפיינים</span>
               {!editing && (
                 <div className="chips">
                   {available.length > 0 ? (
@@ -188,6 +205,13 @@ function ShelterDetailsScreen() {
 
               {editing && (
                 <div className="plist" style={{ marginTop: 6 }}>
+                  <div className="info">
+                    <Icon name="info" />
+                    <span>
+                      שינוי מתעדכן במקלט רק אחרי ש-3 משתמשים שונים מסמנים אותו. ההצעה שלך נשמרת עד אז.
+                    </span>
+                  </div>
+
                   {prefs.map((p) => (
                     <div className="prow" key={p.preferenceId}>
                       <span className="lt" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -212,9 +236,14 @@ function ShelterDetailsScreen() {
                   {message && <div className="err" role="alert">{message}</div>}
 
                   <div className="actions">
-                    <button className="btn primary small" type="button" onClick={handleSave} disabled={saving}>
+                    <button
+                      className="btn primary small"
+                      type="button"
+                      onClick={handleSave}
+                      disabled={saving}
+                    >
                       <span className="sh"><Icon name="check" /></span>
-                      {saving ? 'שומר...' : 'שמירה'}
+                      {saving ? 'שולח...' : 'שליחת ההצעה'}
                     </button>
                     <button className="btn small" type="button" onClick={() => setEditing(false)}>
                       ביטול
@@ -223,20 +252,30 @@ function ShelterDetailsScreen() {
                 </div>
               )}
 
-              {saved && <div className="info green" style={{ marginTop: 10 }}><Icon name="check" />המאפיינים עודכנו, תודה!</div>}
+              {savedMsg && (
+                <div className="info green" style={{ marginTop: 10 }}>
+                  <Icon name="check" />
+                  {savedMsg}
+                </div>
+              )}
 
               <ShelterSourceNote isImported={current.isImported} />
 
-              {/* עריכה: רק במקלט מיובא, ורק מהמסך הזה */}
+              {/* הצעת תיקון: רק במקלט מיובא, ורק מהמסך הזה */}
               {current.isImported && !editing && (
                 loggedIn ? (
-                  <button className="btn small soft" type="button" style={{ marginTop: 12 }} onClick={startEdit}>
+                  <button
+                    className="btn small soft"
+                    type="button"
+                    style={{ marginTop: 12 }}
+                    onClick={startEdit}
+                  >
                     <span className="sh"><Icon name="edit" /></span>
-                    עדכון מאפייני המקלט
+                    הצעת תיקון למאפייני המקלט
                   </button>
                 ) : (
                   <div className="hint" style={{ marginTop: 10 }}>
-                    רוצים לתקן מאפיינים? <Link to="/login">התחברו</Link> כדי לעדכן.
+                    רוצים לתקן מאפיינים? <Link to="/login">התחברו</Link> כדי להציע תיקון.
                   </div>
                 )
               )}

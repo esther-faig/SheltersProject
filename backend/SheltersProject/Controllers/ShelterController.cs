@@ -71,12 +71,12 @@ namespace SheltersProject.Controllers
         {
             return Ok(_service.UpdateAvailability(id, User.GetUserId(), dto));
         }
-        
-        // PUT: api/Shelter/5/features  (מאפיינים של מקלט מיובא, כל משתמש מחובר)
+
+        // PUT: api/Shelter/5/features  (הצעת תיקון למאפיינים של מקלט מיובא: מתעדכן רק אחרי 3 הסכמות)
         [HttpPut("{id:int}/features")]
-        public ActionResult<ShelterSearchResultDTO> UpdateFeatures(int id, [FromBody] UpdateShelterFeaturesDTO dto)
+        public ActionResult<FeatureVoteResultDTO> UpdateFeatures(int id, [FromBody] UpdateShelterFeaturesDTO dto)
         {
-            return Ok(_service.UpdateImportedFeatures(id, dto));
+            return Ok(_service.UpdateImportedFeatures(id, User.GetUserId(), dto));
         }
 
         // DELETE: api/Shelter/5

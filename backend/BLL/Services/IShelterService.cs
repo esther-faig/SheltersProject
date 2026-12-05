@@ -27,8 +27,7 @@ namespace BLL.Services
 
 
         // עדכון מאפיינים של מקלט מיובא ע"י כל משתמש מחובר
-        ShelterSearchResultDTO UpdateImportedFeatures(int id, UpdateShelterFeaturesDTO dto);
-        //לאיגנט
+        FeatureVoteResultDTO UpdateImportedFeatures(int id, int userId, UpdateShelterFeaturesDTO dto);        //לאיגנט
         List<ShelterSearchResultDTO> SearchByCity(string city, int max);   // בממשק
 
     }

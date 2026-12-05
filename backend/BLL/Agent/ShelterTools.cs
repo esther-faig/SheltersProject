@@ -9,8 +9,7 @@ namespace BLL.Agent
     // =========================================================================
 
     // תקציר נתוני מקלט בודד להחזרה בחיפוש ראשוני
-    public record ShelterSummary(int Id, string Name, string Address, string Type);
-
+    public record ShelterSummary(int Id, string Name, string Address, string Type, int? Floor,string? apartment);
     //זמן התגוננות בשניות עבור סוג התרעה מסוים
     public record AlertTime(string AlertType, int Seconds);
 
@@ -35,8 +34,8 @@ namespace BLL.Agent
         [Description("מחפש מקלטים מאושרים ופעילים בעיר. מחזיר מזהה, שם, כתובת וסוג.")]
         public List<ShelterSummary> SearchSheltersByCity([Description("שם העיר, למשל: גבעת שמואל")] string city)
             => _shelterService.SearchByCity(city, 10)
-                .Select(s => new ShelterSummary(s.ShelterId, s.Name, s.Address, s.ShelterType))
-                .ToList();
+                .Select(s => new ShelterSummary(s.ShelterId, s.Name, s.Address, s.ShelterType, s.Floor,s.Apartment))
+            .ToList();
 
         // כלי לקבלת פרטים מלאים על מקלט ממוקד (נגישות, מאפיינים וכו') לפי ID
         [Description("מחזיר את כל הפרטים והמאפיינים של מקלט לפי מזהה: נגישות, מדרגות, אוורור ועוד.")]

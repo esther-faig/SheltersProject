@@ -14,6 +14,9 @@ namespace DTO
         public string Address { get; set; } = "";
         public string ShelterType { get; set; } = "";
         public string Status { get; set; } = "";
+        public int? Floor { get; set; }
+        public string? Apartment { get; set; }
+
         //מאפיני המקלט
         public List<ShelterFeatureDTO> Features { get; set; }
         public List<string> Files { get; set; } = new();

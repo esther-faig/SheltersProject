@@ -46,7 +46,7 @@ namespace BLL.Services
 
             // אם תרצי לא לחסום כתובות ש-OpenStreetMap לא מכיר, החליפי את ה-throw ב-return
             if (found == null)
-                throw new BusinessRuleException("לא מצאנו את הכתובת במפה. בדקו שרחוב, מספר ועיר כתובים נכון.");
+                throw new BusinessRuleException("לא מצאנו את הכתובת במפה. בדקו שהרחוב, מספר הבית והעיר נכתבו נכון.");
 
             double meters = GeoMath.HaversineMeters(latitude, longitude, found.Latitude, found.Longitude);
             if (meters > MaxDistanceMeters)

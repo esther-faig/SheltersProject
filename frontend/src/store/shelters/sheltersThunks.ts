@@ -6,6 +6,8 @@ export interface NearbyShelter {
   name: string;
   address: string;
   shelterType: string;
+  floor?: number | null;
+  apartment?: string | null;
   distanceMeters: number;
   detailsVisible: boolean;
 }

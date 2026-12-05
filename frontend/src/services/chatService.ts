@@ -31,8 +31,6 @@ export async function streamChat(
 
   if (res.status === 429) throw new Error('יותר מדי הודעות בזמן קצר. נסו שוב בעוד דקה.');
 
-  // שאר הפונקציה נשארת כמו שהיא, מהשורה: if (!res.ok || !res.body) { ...
-
   // בדיקה האם הבקשה הצליחה ויש גוף נתונים (Stream) לקריאה
   if (!res.ok || !res.body) {
     const err = await res.json().catch(() => null);
@@ -56,11 +54,19 @@ export async function streamChat(
       const data = block.split('\n').find(l => l.startsWith('data: '))?.slice(6);
       if (!data || data === '[DONE]') continue;
 
-      const payload = JSON.parse(data);
-      if (block.startsWith('event: error')) throw new Error(payload.title);
+      let payload: { text?: string; title?: string };
+      try {
+        payload = JSON.parse(data);
+      } catch {
+        throw new Error('התקבלה תשובה לא תקינה מהשרת. נסו שוב.');
+      }
+
+      if (block.startsWith('event: error')) {
+        throw new Error(payload.title ?? 'התשובה נקטעה. נסו שוב.');
+      }
 
       // הפעלת הקולבק עם הטקסט שהתקבל
-      onChunk(payload.text);
+      onChunk(payload.text ?? '');
     }
   }
 }

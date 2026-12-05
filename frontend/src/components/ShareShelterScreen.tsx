@@ -10,6 +10,7 @@ import { fetchPreferences } from '../store/preferences/preferencesThunks';
 import { addShelter, type NearbyShelter } from '../store/shelters/sheltersThunks';
 import Icon, { featureIcon } from './Icon';
 import RealMap from './RealMap';
+import { formatFloor } from './ShelterSource';
 import { SHELTER_TYPES } from '../shelterTypes';
 import { geocodeAddress } from '../api/geocode';
 
@@ -36,6 +37,9 @@ function ShareShelterScreen() {
   const [address, setAddress] = useState('');
   const [city, setCity] = useState('');
   const [maxCapacity, setMaxCapacity] = useState('10');
+  const [floor, setFloor] = useState('');
+  const [noFloors, setNoFloors] = useState(false); // בית פרטי / אין קומות
+  const [apartment, setApartment] = useState('');
   const [lat, setLat] = useState('');
   const [lng, setLng] = useState('');
   const [available, setAvailable] = useState<Record<number, boolean>>({});
@@ -54,10 +58,10 @@ function ShareShelterScreen() {
     dispatch(fetchPreferences());
   }, [dispatch]);
 
-  // שינוי מיקום מבטל אזהרה קודמת, כי היא נבדקה מול המיקום הישן
+  // שינוי מיקום, קומה או דירה מבטל אזהרה קודמת, כי היא נבדקה מול הערכים הישנים
   useEffect(() => {
     setWarning(null);
-  }, [lat, lng]);
+  }, [lat, lng, floor, noFloors, apartment]);
 
   function togglePref(id: number) {
     setAvailable({ ...available, [id]: !available[id] });
@@ -81,8 +85,8 @@ function ShareShelterScreen() {
         setLat(found.lat.toFixed(6));
         setLng(found.lng.toFixed(6));
       }
-    } catch {
-      setMessage('החיפוש נכשל. נסו שוב.');
+    } catch (err) {
+      setMessage((err as Error).message || 'החיפוש נכשל. נסו שוב.');
     } finally {
       setGeocoding(false);
     }
@@ -132,6 +136,12 @@ function ShareShelterScreen() {
   const capacityNum = parseInt(maxCapacity);
   const capacityValid = !isNaN(capacityNum) && capacityNum >= 1;
 
+  // קומה: או מספר שלם, או "בית פרטי / אין קומות" (נשמר כ-0)
+  const floorNum = noFloors ? 0 : parseInt(floor, 10);
+  const floorValid =
+    noFloors ||
+    (floor.trim() !== '' && Number.isInteger(floorNum) && floorNum >= -10 && floorNum <= 100);
+
   // שליחה לשרת. confirmDuplicate=true רק אחרי שהמשתמש אישר את האזהרה
   async function submit(confirmDuplicate: boolean) {
     setMessage('');
@@ -146,6 +156,8 @@ function ShareShelterScreen() {
     form.append('Latitude', String(latNum));
     form.append('Longitude', String(lngNum));
     form.append('MaxCapacity', String(capacityNum));
+    form.append('Floor', String(floorNum));
+    if (apartment.trim()) form.append('Apartment', apartment.trim());
     form.append('ConfirmDuplicate', String(confirmDuplicate));
 
     prefs.forEach((p, i) => {
@@ -171,7 +183,7 @@ function ShareShelterScreen() {
         });
       }
     } catch (err) {
-      setMessage((err as { message: string }).message);
+      setMessage((err as { message: string }).message || 'שיתוף המקלט נכשל. נסו שוב.');
     }
   }
 
@@ -258,6 +270,69 @@ function ShareShelterScreen() {
                       onChange={(e) => setMaxCapacity(e.target.value)}
                       placeholder="10"
                     />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="lbl" htmlFor="shFloor">
+                    באיזו קומה נמצא המקלט?
+                  </label>
+
+                  <label className="chk" style={{ marginBottom: 8 }}>
+                    <input
+                      type="checkbox"
+                      checked={noFloors}
+                      onChange={() => {
+                        setNoFloors(!noFloors);
+                        setFloor('');
+                      }}
+                    />
+                    <span className="box">
+                      <Icon name="check" />
+                    </span>
+                    <span className="lt">בית פרטי / מבנה בקומה אחת (אין קומות)</span>
+                  </label>
+
+                  {!noFloors && (
+                    <div className="field">
+                      <Icon name="arrow-up" />
+                      <input
+                        id="shFloor"
+                        type="number"
+                        min="-10"
+                        max="100"
+                        step="1"
+                        value={floor}
+                        onChange={(e) => setFloor(e.target.value)}
+                        placeholder="0 = קומת קרקע, -1 = מרתף"
+                      />
+                    </div>
+                  )}
+
+                  <div className="hint">
+                    חובה לבחור. כך מי שמגיע יידע לאן לעלות או לרדת. מרתף או חניון: מספר שלילי (למשל -1).
+                  </div>
+                </div>
+
+                <div>
+                  <label className="lbl" htmlFor="shApt">
+                    דירה / כניסה (לא חובה)
+                  </label>
+
+                  <div className="field">
+                    <Icon name="home" />
+                    <input
+                      id="shApt"
+                      type="text"
+                      maxLength={50}
+                      value={apartment}
+                      onChange={(e) => setApartment(e.target.value)}
+                      placeholder="למשל: 5, או כניסה ב׳ דירה 12"
+                    />
+                  </div>
+
+                  <div className="hint">
+                    מומלץ מאוד בבניין משותף, כדי שמי שמגיע לא יצטרך לחפש.
                   </div>
                 </div>
               </div>
@@ -441,7 +516,9 @@ function ShareShelterScreen() {
                             {n.detailsVisible
                               ? `${n.name}${n.address ? `, ${n.address}` : ''}`
                               : n.name}{' '}
-                            ({n.shelterType}) — כ-{n.distanceMeters} מטר מהמיקום שסימנתם
+                            ({n.shelterType}
+                            {n.floor != null ? `, ${formatFloor(n.floor)}` : ''}
+                            {n.apartment ? `, דירה ${n.apartment}` : ''}) — כ-{n.distanceMeters} מטר מהמיקום שסימנתם
                           </li>
                         ))}
                       </ul>
@@ -483,6 +560,7 @@ function ShareShelterScreen() {
                   city.trim() === '' ||
                   shelterType === '' ||
                   !capacityValid ||
+                  !floorValid ||
                   !coordsValid
                 }
               >

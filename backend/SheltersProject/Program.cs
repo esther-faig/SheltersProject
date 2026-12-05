@@ -103,6 +103,10 @@ builder.Services.AddControllers(options =>
     m.SetUnknownValueIsInvalidAccessor(field => $"הערך בשדה '{field}' אינו תקין");
     m.SetMissingBindRequiredValueAccessor(field => $"חסר ערך בשדה '{field}'");
     m.SetMissingRequestBodyRequiredValueAccessor(() => "גוף הבקשה חסר");
+    m.SetValueMustNotBeNullAccessor(field => $"יש למלא את השדה '{field}'");
+    m.SetNonPropertyAttemptedValueIsInvalidAccessor(value => $"הערך '{value}' אינו תקין");
+    m.SetNonPropertyUnknownValueIsInvalidAccessor(() => "אחד הערכים שנשלחו אינו תקין");
+    m.SetNonPropertyValueMustBeANumberAccessor(() => "הערך חייב להיות מספר");
 })
 .ConfigureApiBehaviorOptions(options =>
 {
@@ -183,7 +187,7 @@ builder.Services.AddScoped<IShelterFeatureRepository, ShelterFeatureRepository>(
 builder.Services.AddScoped<IShelterRepository, ShelterRepository>();
 builder.Services.AddScoped<IUserPreferenceRepository, UserPreferenceRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
-
+builder.Services.AddScoped<IShelterFeatureVoteRepository, ShelterFeatureVoteRepository>();
 // Services (BLL)
 builder.Services.AddScoped<IAlertZoneService, AlertZoneService>();
 builder.Services.AddScoped<IPreferenceService, PreferenceService>();

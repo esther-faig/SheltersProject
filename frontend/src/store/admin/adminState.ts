@@ -5,6 +5,8 @@ export interface AdminShelter {
   address: string;
   shelterType: string;
   status: string;
+  floor?: number | null;
+  apartment?: string | null;
   features: AdminFeature[];
   files: string[];
 }

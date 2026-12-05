@@ -1,7 +1,7 @@
 ﻿using BLL.Exceptions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
-using System.Diagnostics;
+using Microsoft.EntityFrameworkCore;
 
 namespace SheltersProject.Filters
 {
@@ -18,27 +18,29 @@ namespace SheltersProject.Filters
         {
             var ex = context.Exception;
 
-            // 1. בחירת קוד סטטוס לפי סוג החריגה (הראשונה שמתאימה נבחרת)
             int status = ex switch
             {
                 NotFoundException => StatusCodes.Status404NotFound,
                 ConflictException => StatusCodes.Status409Conflict,
+                DbUpdateException => StatusCodes.Status409Conflict,
                 BusinessRuleException => StatusCodes.Status400BadRequest,
                 ArgumentException => StatusCodes.Status400BadRequest,
+                UnauthorizedAccessException => StatusCodes.Status401Unauthorized,
                 _ => StatusCodes.Status500InternalServerError
             };
 
-            // 2. רישום ללוג עם כל הפרטים (שגיאה צפויה = Warning, תקלה אמיתית = Error)
             _logger.Log(
                 status >= 500 ? LogLevel.Error : LogLevel.Warning,
                 ex, "Exception at {Path}", context.HttpContext.Request.Path);
 
-            // 3. שגיאה לא צפויה: לא חושפים פרטים פנימיים. הפרטים המלאים נשמרים בלוג
-            string message = status >= 500
-                ? "אירעה שגיאה לא צפויה. נסו שוב מאוחר יותר."
-                : ex.Message;
+            // הודעות פנימיות (מסד נתונים, תקלות לא צפויות) לא מוצגות למשתמש
+            string message = ex switch
+            {
+                DbUpdateException => "לא ניתן לשמור את השינוי כי הוא מתנגש בנתונים קיימים. רעננו את הדף ונסו שוב.",
+                _ when status >= 500 => "אירעה שגיאה לא צפויה בשרת. נסו שוב בעוד רגע.",
+                _ => ex.Message
+            };
 
-            // 4. תשובה במבנה אחיד (ProblemDetails), כמו שגיאות הוולידציה
             context.Result = new ObjectResult(new ProblemDetails
             {
                 Status = status,
@@ -48,7 +50,6 @@ namespace SheltersProject.Filters
                 StatusCode = status
             };
 
-            // 5. סימון שהשגיאה טופלה
             context.ExceptionHandled = true;
         }
     }

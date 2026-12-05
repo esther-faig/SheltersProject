@@ -56,7 +56,7 @@ namespace BLL.Services
             //בדיקה שההעדפות קימות במערכת
             var validIds = _preferenceRepository.GetAll().Select(p => p.PreferenceId).ToHashSet();
             if (incoming.Any(p => !validIds.Contains(p.PreferenceId)))
-                throw new BusinessRuleException("נשלחה העדפה שלא קיימת");
+                throw new BusinessRuleException("אחת ההעדפות שנשלחו אינה קיימת במערכת. רעננו את הדף ונסו שוב.");
 
             var existing = _repository.GetByUserId(userId);
             var incomingIds = incoming.Select(p => p.PreferenceId).ToHashSet();

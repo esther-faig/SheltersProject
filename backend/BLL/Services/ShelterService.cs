@@ -15,7 +15,11 @@ namespace BLL.Services
         private readonly IMapper _mapper;
         private readonly IImageService _imageService;
         private readonly IAddressCheckService _addressCheck;
+        private readonly IShelterFeatureVoteRepository _voteRepository;
         private const int MaxImages = 5;
+        // כמה משתמשים שונים חייבים להסכים על אותו מאפיין כדי שיתעדכן במקלט הציבורי
+        private const int VotesRequiredToUpdate = 3;
+        private static string NormalizeApartment(string? a) => (a ?? "").Trim().ToLowerInvariant();
 
         // מקלט במרחק קטן מזה מהמיקום החדש נחשב "אולי אותו מקלט"
         private const double NearbyRadiusMeters = 30;
@@ -28,7 +32,8 @@ namespace BLL.Services
             IAlertZoneService alertZoneService,
             IMapper mapper,
             IImageService imageService,
-            IAddressCheckService addressCheck)
+            IAddressCheckService addressCheck,
+            IShelterFeatureVoteRepository voteRepository)
         {
             _repository = repository;
             _preferenceRepository = preferenceRepository;
@@ -37,6 +42,7 @@ namespace BLL.Services
             _mapper = mapper;
             _imageService = imageService;
             _addressCheck = addressCheck;
+            _voteRepository = voteRepository;
         }
 
         public List<ShelterSearchResultDTO> GetAll()
@@ -77,24 +83,37 @@ namespace BLL.Services
 
             var validIds = _preferenceRepository.GetAll().Select(p => p.PreferenceId).ToHashSet();
             if (features.Any(f => !validIds.Contains(f.PreferenceId)))
-                throw new BusinessRuleException("נשלחה העדפה שלא קיימת");
-
+                throw new BusinessRuleException("אחת ההעדפות שנשלחו אינה קיימת במערכת. רעננו את הדף ונסו שוב.");
             return features;
         }
 
-        // מקלטים קיימים (שלא נדחו) במרחק קצר מהמיקום החדש, מהקרוב לרחוק.
-        // פרטיות: שם וכתובת של מקלט פרטי של משתמש אחר לא נחשפים
-        private List<NearbyShelterDTO> FindNearbyShelters(double latitude, double longitude, int userId)
+        // אם ידועה קומה או דירה לשני המקלטים והן שונות: בוודאות מקלט אחר
+        private List<Shelter> FindSameSpotShelters(double latitude, double longitude, int? floor, string? apartment)
         {
             var box = GeoMath.BoundingBox(latitude, longitude, NearbyRadiusMeters);
+            var apt = NormalizeApartment(apartment);
 
             return _repository.FindInBox(box.MinLat, box.MaxLat, box.MinLon, box.MaxLon)
+                .Where(s => GeoMath.HaversineMeters(latitude, longitude, s.Latitude, s.Longitude) <= NearbyRadiusMeters)
+                .Where(s => floor == null || s.Floor == null || s.Floor == floor)
+                .Where(s =>
+                {
+                    var other = NormalizeApartment(s.Apartment);
+                    return apt == "" || other == "" || apt == other;
+                })
+                .ToList();
+        }
+
+        // פרטיות: שם, כתובת וקומה של מקלט פרטי של משתמש אחר לא נחשפים
+        private static List<NearbyShelterDTO> ToNearbyDtos(
+            List<Shelter> shelters, double latitude, double longitude, int userId)
+        {
+            return shelters
                 .Select(s => new
                 {
                     Shelter = s,
                     Meters = GeoMath.HaversineMeters(latitude, longitude, s.Latitude, s.Longitude)
                 })
-                .Where(x => x.Meters <= NearbyRadiusMeters)
                 .OrderBy(x => x.Meters)
                 .Take(MaxNearbyToShow)
                 .Select(x =>
@@ -105,6 +124,8 @@ namespace BLL.Services
                         Name = visible ? x.Shelter.Name : "מקלט ששיתף משתמש אחר",
                         Address = visible ? (x.Shelter.Address ?? "") : "",
                         ShelterType = x.Shelter.ShelterType,
+                        Floor = visible ? x.Shelter.Floor : null,
+                        Apartment = visible ? x.Shelter.Apartment : null,
                         DistanceMeters = Math.Round(x.Meters),
                         DetailsVisible = visible
                     };
@@ -123,21 +144,23 @@ namespace BLL.Services
             if (dto.ImageFiles.Count > MaxImages)
                 throw new BusinessRuleException($"אפשר להעלות עד {MaxImages} תמונות");
             _addressCheck.EnsureMatches(dto.Address, dto.City, dto.Latitude, dto.Longitude);
+            var sameSpot = FindSameSpotShelters(dto.Latitude, dto.Longitude, dto.Floor, dto.Apartment);
 
-            // אזהרה (לא שגיאה): יש מקלט קרוב מאוד, אולי זה אותו מקלט. שום דבר לא נשמר עד שהמשתמש מאשר
-            if (!dto.ConfirmDuplicate)
+            if (sameSpot.Any(s => s.CreatedByUserId == userId && !s.IsImported
+                                  && s.Floor == dto.Floor
+                                  && NormalizeApartment(s.Apartment) == NormalizeApartment(dto.Apartment)))
+                throw new ConflictException(
+                    "כבר שיתפת מקלט באותו מבנה, באותה קומה ובאותה דירה. אפשר לערוך אותו מהפרופיל, ואין צורך לשתף אותו שוב.");
+            // מקלט של מישהו אחר (או ציבורי) באותו מקום: אזהרה, ושום דבר לא נשמר עד שהמשתמש מאשר
+            if (!dto.ConfirmDuplicate && sameSpot.Count > 0)
             {
-                var nearby = FindNearbyShelters(dto.Latitude, dto.Longitude, userId);
-                if (nearby.Count > 0)
+                return new AddShelterResultDTO
                 {
-                    return new AddShelterResultDTO
-                    {
-                        Saved = false,
-                        NearbyShelters = nearby,
-                        Message = "נמצא מקלט קיים במרחק של מטרים בודדים מהמיקום שסימנת. " +
-                                  "ייתכן שזה אותו מקלט. אם מדובר בדירה או ביחידה אחרת באותו מבנה, אפשר לשתף בכל זאת."
-                    };
-                }
+                    Saved = false,
+                    NearbyShelters = ToNearbyDtos(sameSpot, dto.Latitude, dto.Longitude, userId),
+                    Message = "נמצא מקלט קיים במרחק של מטרים בודדים מהמיקום שסימנת, באותה קומה או בקומה שלא ידועה. " +
+                              "ייתכן שזה אותו מקלט. אם מדובר בדירה אחרת באותו מבנה, אפשר לשתף בכל זאת."
+                };
             }
 
             var shelter = _mapper.Map<DAL.Shelter>(dto);
@@ -205,6 +228,8 @@ namespace BLL.Services
             shelter.Latitude = dto.Latitude;
             shelter.Longitude = dto.Longitude;
             shelter.MaxCapacity = dto.MaxCapacity;
+            shelter.Floor = dto.Floor;
+            shelter.Apartment = string.IsNullOrWhiteSpace(dto.Apartment) ? null : dto.Apartment.Trim();
 
             // מאפיינים: מסירים מה שנעלם, מעדכנים קיים, מוסיפים חדש.
             // נעשה לפני השמירה, כדי שהכול יישמר באותה פעולה
@@ -296,28 +321,111 @@ namespace BLL.Services
             return _mapper.Map<ShelterDetailsDTO>(_repository.Update(shelter));
         }
 
-        public ShelterSearchResultDTO UpdateImportedFeatures(int id, UpdateShelterFeaturesDTO dto)
+        public FeatureVoteResultDTO UpdateImportedFeatures(int id, int userId, UpdateShelterFeaturesDTO dto)
         {
             var shelter = _repository.GetById(id)
                 ?? throw new NotFoundException($"מקלט {id} לא נמצא");
 
             // רק מקלט מיובא, מאושר ופעיל. מקלט ששיתף משתמש נעול לכל מי שאינו הבעלים
             if (!shelter.IsImported || shelter.Status != ShelterStatus.Approved || !shelter.IsActive)
-                throw new BusinessRuleException("אפשר לעדכן מאפיינים רק במקלט ציבורי מאושר");
+                throw new BusinessRuleException("אפשר להציע תיקון למאפיינים רק במקלט ציבורי מאושר");
+
+            if (!_userRepository.Exists(userId))
+                throw new NotFoundException($"משתמש {userId} לא נמצא");
 
             var features = GetValidFeatures(dto.Features);
+            var votes = _voteRepository.GetByShelterId(id);
+            var toAdd = new List<ShelterFeatureVote>();
+            var toRemove = new List<ShelterFeatureVote>();
+            var voted = new List<int>();     // מאפיינים שהמשתמש הצביע עליהם עכשיו
+            var applied = new List<int>();   // מאפיינים שהגיעו ל-3 הסכמות ועודכנו במקלט
+            var now = DateTime.UtcNow;
 
+            // שלב 1: רישום ההצבעה של המשתמש הזה
             foreach (var f in features)
             {
-                var existing = shelter.ShelterFeatures.FirstOrDefault(x => x.PreferenceId == f.PreferenceId);
-                if (existing != null)
-                    existing.IsAvailable = f.IsAvailable;
+                var currentValue = shelter.ShelterFeatures
+                    .FirstOrDefault(x => x.PreferenceId == f.PreferenceId)?.IsAvailable;
+                var mine = votes.FirstOrDefault(v => v.PreferenceId == f.PreferenceId && v.UserId == userId);
+
+                // המשתמש מסכים עם הערך הנוכחי: אין מה להציע, והצעה קודמת שלו (שונה) מתבטלת
+                if (currentValue == f.IsAvailable)
+                {
+                    if (mine != null) { toRemove.Add(mine); votes.Remove(mine); }
+                    continue;
+                }
+
+                if (mine != null)
+                {
+                    mine.IsAvailable = f.IsAvailable;   // שינוי הצבעה קודמת של אותו משתמש
+                    mine.UpdatedAt = now;
+                }
                 else
-                    shelter.ShelterFeatures.Add(new ShelterFeature { PreferenceId = f.PreferenceId, IsAvailable = f.IsAvailable });
+                {
+                    var vote = new ShelterFeatureVote
+                    {
+                        ShelterId = id,
+                        PreferenceId = f.PreferenceId,
+                        UserId = userId,
+                        IsAvailable = f.IsAvailable,
+                        UpdatedAt = now
+                    };
+                    votes.Add(vote);
+                    toAdd.Add(vote);
+                }
+                voted.Add(f.PreferenceId);
             }
 
-            // הסטטוס לא משתנה: מקלט מיובא נשאר מאושר ולא נעלם מהחיפוש
-            return _mapper.Map<ShelterSearchResultDTO>(_repository.Update(shelter));
+            // שלב 2: האם אחד הערכים הגיע לסף הסכמה, ויש לו יותר הצבעות מהערך ההפוך
+            foreach (var preferenceId in voted)
+            {
+                var forFeature = votes.Where(v => v.PreferenceId == preferenceId).ToList();
+                int yes = forFeature.Count(v => v.IsAvailable);
+                int no = forFeature.Count - yes;
+
+                bool? winner =
+                    yes >= VotesRequiredToUpdate && yes > no ? true :
+                    no >= VotesRequiredToUpdate && no > yes ? false :
+                    null;
+
+                if (winner == null) continue;
+
+                var existing = shelter.ShelterFeatures.FirstOrDefault(x => x.PreferenceId == preferenceId);
+                if (existing != null)
+                    existing.IsAvailable = winner;
+                else
+                    shelter.ShelterFeatures.Add(new ShelterFeature { PreferenceId = preferenceId, IsAvailable = winner });
+
+                applied.Add(preferenceId);
+
+                // מאפסים את ההצבעות של המאפיין, כדי ששינוי עתידי ידרוש שוב 3 הסכמות חדשות
+                foreach (var v in forFeature)
+                    if (!toAdd.Remove(v)) toRemove.Add(v);
+            }
+
+            // שמירה אחת: גם ההצבעות וגם שינוי המאפיינים (המקלט נטען עם מעקב באותו context)
+            _voteRepository.Save(toAdd, toRemove);
+
+            var fresh = _repository.GetById(id)!;   // טעינה מחדש, כדי שגם שמות המאפיינים יהיו מעודכנים
+            var pending = voted.Except(applied).ToList();
+
+            string message =
+                voted.Count == 0
+                    ? "לא שינית אף מאפיין: מה שסימנת כבר מופיע כך במקלט."
+                : pending.Count == 0
+                    ? "תודה! מספיק משתמשים הסכימו, והמאפיינים עודכנו במקלט."
+                : applied.Count == 0
+                    ? $"ההצעה שלך נקלטה. מאפיין מתעדכן במקלט רק אחרי ש-{VotesRequiredToUpdate} משתמשים שונים מסכימים עליו."
+                : $"תודה! חלק מהמאפיינים עודכנו במקלט, והשאר ממתינים להסכמה של משתמשים נוספים (נדרשים {VotesRequiredToUpdate}).";
+
+            return new FeatureVoteResultDTO
+            {
+                Shelter = _mapper.Map<ShelterSearchResultDTO>(fresh),
+                Message = message,
+                VotesRequired = VotesRequiredToUpdate,
+                AppliedPreferenceIds = applied,
+                PendingPreferenceIds = pending
+            };
         }
 
         public List<ShelterSearchResultDTO> SearchByCity(string city, int max)

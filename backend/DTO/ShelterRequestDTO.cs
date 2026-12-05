@@ -31,6 +31,11 @@ namespace DTO
 
         [Range(1, 100000, ErrorMessage = "קיבולת המקלט חייבת להיות בין 1 ל-100000")]
         public int? MaxCapacity { get; set; }
+        [Range(-10, 100, ErrorMessage = "הקומה חייבת להיות בין -10 ל-100 (0 = קומת קרקע, מספר שלילי = מרתף או חניון)")]
+        public int? Floor { get; set; }
+
+        [StringLength(50, ErrorMessage = "תיאור הדירה ארוך מדי (עד 50 תווים)")]
+        public string? Apartment { get; set; }
 
         // כל פריט ברשימה נבדק אוטומטית לפי ה-Attributes שב-ShelterFeatureUpdateDTO
         public List<ShelterFeatureUpdateDTO> Features { get; set; } = new();

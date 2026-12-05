@@ -20,7 +20,9 @@ namespace DTO
         public double Latitude { get; set; }
         public double Longitude { get; set; }
         public int MaxCapacity { get; set; }
-        
+
+        public int? Floor { get; set; }
+        public string? Apartment { get; set; }
 
         public List<ShelterFeatureDTO> Features { get; set; } = new();
 

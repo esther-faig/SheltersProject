@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Icon, { featureIcon } from './Icon';
 import ShelterIllustration from './ShelterIllustration';
+import { formatInside } from './ShelterSource';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { fetchPendingShelters, reviewShelter } from '../store/admin/adminThunks';
 import type { AdminShelter } from '../store/admin/adminState';
@@ -29,22 +30,30 @@ function AdminScreen() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const { items, loading, error } = useAppSelector((state) => state.admin);
+  const [actionError, setActionError] = useState('');
 
   useEffect(() => {
     dispatch(fetchPendingShelters());
   }, [dispatch]);
 
+  // אישור או דחייה. שגיאה מוצגת מעל הרשימה, ולא מחליפה את כל המסך
+  async function review(
+    id: number,
+    status: 'Approved' | 'Rejected',
+    rejectionReason?: string
+  ) {
+    setActionError('');
+    try {
+      await dispatch(reviewShelter({ id, status, rejectionReason })).unwrap();
+    } catch (e) {
+      setActionError((e as Error).message || 'לא הצלחנו לעדכן את המקלט. נסו שוב.');
+    }
+  }
+
   function reject(id: number) {
     const reason = window.prompt('סיבת הדחייה:');
     if (!reason || !reason.trim()) return;
-
-    dispatch(
-      reviewShelter({
-        id,
-        status: 'Rejected',
-        rejectionReason: reason.trim(),
-      })
-    );
+    review(id, 'Rejected', reason.trim());
   }
 
   if (loading) {
@@ -69,10 +78,13 @@ function AdminScreen() {
               <button
                 type="button"
                 className="btn primary"
-                onClick={() => navigate('/admin')}
+                onClick={() => dispatch(fetchPendingShelters())}
               >
                 <span className="sh"><Icon name="check" /></span>
                 נסי שוב
+              </button>
+              <button type="button" className="btn" onClick={() => navigate('/admin')}>
+                חזרה לאזור הניהול
               </button>
             </div>
           </div>
@@ -102,6 +114,8 @@ function AdminScreen() {
         </div>
 
         <div className="stack">
+          {actionError && <div className="err" role="alert">{actionError}</div>}
+
           {items.length > 0 ? (
             items.map((shelter) => (
               <div className="card pend-item" key={shelter.shelterId}>
@@ -115,6 +129,10 @@ function AdminScreen() {
                   <div className="meta">
                     <span><Icon name="shield" />{shelter.shelterType}</span>
                     <span><Icon name="pin" />{shelter.address || 'כתובת לא צוינה'}</span>
+                    <span>
+                      <Icon name="arrow-up" />
+                      {formatInside(shelter.floor, shelter.apartment) ?? 'קומה לא צוינה'}
+                    </span>
                   </div>
 
                   <div className="chips">
@@ -136,14 +154,8 @@ function AdminScreen() {
                 <div className="actions" style={{ flexDirection: 'column' }}>
                   <button
                     className="btn small green"
-                    onClick={() =>
-                      dispatch(
-                        reviewShelter({
-                          id: shelter.shelterId,
-                          status: 'Approved',
-                        })
-                      )
-                    }
+                    type="button"
+                    onClick={() => review(shelter.shelterId, 'Approved')}
                   >
                     <span className="sh"><Icon name="check" /></span>
                     אישור
@@ -151,6 +163,7 @@ function AdminScreen() {
 
                   <button
                     className="btn small"
+                    type="button"
                     onClick={() => reject(shelter.shelterId)}
                   >
                     <span className="sh"><Icon name="x" /></span>

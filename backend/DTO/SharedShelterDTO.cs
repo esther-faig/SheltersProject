@@ -15,6 +15,9 @@ namespace DTO
         public string ShelterType { get; set; } = "";
         public string Status { get; set; } = "";
         public bool IsActive { get; set; }
+        public int? Floor { get; set; }
+        public string? Apartment { get; set; }
+
         public string? RejectionReason { get; set; }
 
         //להחזרה לקלינט- רק שם התמונה

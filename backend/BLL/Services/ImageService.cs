@@ -22,11 +22,10 @@ namespace BLL.Services
             var ext = Path.GetExtension(file.FileName).ToLower();
             var allowed = new[] { ".jpg", ".jpeg", ".png", ".webp" };
             if (!allowed.Contains(ext))
-                throw new ArgumentException("מותר להעלות רק jpg, png או webp");
+                throw new ArgumentException($"הקובץ '{file.FileName}' אינו נתמך. מותר להעלות רק תמונות מסוג jpg, png או webp.");
 
-            // בדיקת גודל: עד 5MB
             if (file.Length > 5 * 1024 * 1024)
-                throw new ArgumentException("הקובץ גדול מדי");
+                throw new ArgumentException($"הקובץ '{file.FileName}' גדול מדי. הגודל המרבי לתמונה הוא 5MB.");
 
             // שם חדש וייחודי, לא השם שהמשתמש נתן
             var fileName = Guid.NewGuid() + ext;

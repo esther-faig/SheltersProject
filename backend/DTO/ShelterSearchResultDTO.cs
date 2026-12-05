@@ -14,6 +14,8 @@ namespace DTO
         public string Address { get; set; } = "";
         public string ShelterType { get; set; } = "";
         public string City { get; set; } = "";
+        public int? Floor { get; set; }
+        public string? Apartment { get; set; }
 
 
         //המרחק מהמקלט למשתמש במטרים

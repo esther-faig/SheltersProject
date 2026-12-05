@@ -238,6 +238,10 @@ namespace DAL.Migrations
                     b.Property<int?>("AlertZoneId")
                         .HasColumnType("int");
 
+                    b.Property<string>("Apartment")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<string>("City")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -248,6 +252,9 @@ namespace DAL.Migrations
                     b.PrimitiveCollection<string>("Files")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("Floor")
+                        .HasColumnType("int");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -317,6 +324,41 @@ namespace DAL.Migrations
                         .IsUnique();
 
                     b.ToTable("ShelterFeature");
+                });
+
+            modelBuilder.Entity("DAL.ShelterFeatureVote", b =>
+                {
+                    b.Property<int>("ShelterFeatureVoteId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("ShelterFeatureVoteId"));
+
+                    b.Property<bool>("IsAvailable")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("PreferenceId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("ShelterId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("int");
+
+                    b.HasKey("ShelterFeatureVoteId");
+
+                    b.HasIndex("PreferenceId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ShelterId", "PreferenceId", "UserId")
+                        .IsUnique();
+
+                    b.ToTable("ShelterFeatureVote");
                 });
 
             modelBuilder.Entity("DAL.User", b =>
@@ -432,6 +474,33 @@ namespace DAL.Migrations
                     b.Navigation("Preference");
 
                     b.Navigation("Shelter");
+                });
+
+            modelBuilder.Entity("DAL.ShelterFeatureVote", b =>
+                {
+                    b.HasOne("DAL.Preference", "Preference")
+                        .WithMany()
+                        .HasForeignKey("PreferenceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("DAL.Shelter", "Shelter")
+                        .WithMany()
+                        .HasForeignKey("ShelterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("DAL.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Preference");
+
+                    b.Navigation("Shelter");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("DAL.UserPreference", b =>
