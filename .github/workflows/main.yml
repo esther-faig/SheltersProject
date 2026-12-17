@@ -13,9 +13,10 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 9.0
-
-      - name: Install dependencies
-        run: dotnet restore
+          
+       - name: Install dependencies
+         working-directory: ./backend
+         run: dotnet restore
 
       - name: Build
         run: dotnet build --configuration Release --no-restore
