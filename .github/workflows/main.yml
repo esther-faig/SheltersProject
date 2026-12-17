@@ -10,7 +10,7 @@ jobs:
     runs-on: windows-latest
 
     env:
-      PROJECT_PATH: ./Server/YourProject.csproj
+      PROJECT_PATH: ./backend/ShelterProgect.csproj
 
     steps:
       - uses: actions/checkout@v4
