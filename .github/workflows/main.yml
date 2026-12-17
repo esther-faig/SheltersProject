@@ -1,31 +1,36 @@
+
 name: Build, publish and deploy to MonsterASP.NET
-on: 
+
+on:
   push:
     branches: [main]
 
 jobs:
   build_and_deploy:
     runs-on: windows-latest
+
+    env:
+      PROJECT_PATH: ./Server/YourProject.csproj
+
     steps:
       - uses: actions/checkout@v4
 
       - name: Setup .NET 9
         uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: 9.0
-          
-       - name: Install dependencies
-         working-directory: ./backend
-         run: dotnet restore
+          dotnet-version: 9.0.x
+
+      - name: Install dependencies
+        run: dotnet restore "${{ env.PROJECT_PATH }}"
 
       - name: Build
-        run: dotnet build --configuration Release --no-restore
+        run: dotnet build "${{ env.PROJECT_PATH }}" --configuration Release --no-restore
 
       - name: Publish
-        run: dotnet publish --configuration Release --output ./publish --runtime win-x86
+        run: dotnet publish "${{ env.PROJECT_PATH }}" --configuration Release --output ./publish --runtime win-x86
 
       - name: Test with .NET
-        run: dotnet test
+        run: dotnet test "${{ env.PROJECT_PATH }}" --configuration Release --no-build
 
       - name: Deploy to MonsterASP.NET via WebDeploy
         uses: rasmusbuchholdt/simply-web-deploy@2.1.0
