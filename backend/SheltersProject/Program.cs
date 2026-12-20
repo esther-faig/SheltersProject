@@ -283,16 +283,16 @@ app.UseStaticFiles(new StaticFileOptions
 });
 
 // Configure the HTTP request pipeline.
-if (app.Environment.IsDevelopment())
-{
+//if (app.Environment.IsDevelopment())
+//{
     app.UseSwagger();
     app.UseSwaggerUI();
-}
-else
-{
+//}
+//else
+//{
     // הפניה ל-HTTPS רק בפרודקשן. בפיתוח היא שוברת את הקריאות של React
     app.UseHttpsRedirection();
-}
+//}
 
 app.UseCors("React");
 app.UseRateLimiter();
