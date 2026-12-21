@@ -36,7 +36,6 @@ var connStr = builder.Configuration.GetConnectionString("DefaultConnection")
 var geminiKey = builder.Configuration["Gemini:ApiKey"];
 if (string.IsNullOrWhiteSpace(geminiKey)) geminiKey = "missing-key";
 
-
 var openAiOptions = new OpenAIClientOptions
 {
     Endpoint = new Uri(
@@ -56,7 +55,7 @@ IChatClient innerClient =
 var ImagesFolder = Path.GetFullPath(Path.Combine(
     builder.Environment.ContentRootPath,
     builder.Configuration["ImagesFolder"] ?? "../Images"));
-Directory.CreateDirectory(ImagesFolder);   // יוצר את התיקייה אם אינה קיימת
+Directory.CreateDirectory(ImagesFolder);
 
 var jwtKey = builder.Configuration["Jwt:Key"];
 if (string.IsNullOrWhiteSpace(jwtKey))
@@ -76,7 +75,6 @@ builder.Services
 
             ValidateLifetime = true,
             ClockSkew = TimeSpan.Zero,
-            //אין דקות של סבלנות אחרי שהטוקן פג
 
             ValidateIssuerSigningKey = true,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey))
@@ -85,17 +83,15 @@ builder.Services
 
 builder.Services.AddAuthorization(options =>
 {
-    // ברירת מחדל: הכול נעול. פותחים במפורש עם [AllowAnonymous]
     options.FallbackPolicy = new AuthorizationPolicyBuilder()
         .RequireAuthenticatedUser().Build();
 });
 
-// Filter מרכזי לתפיסת שגיאות: מחליף try/catch בכל Controller
+// Filter מרכזי לתפיסת שגיאות
 builder.Services.AddControllers(options =>
 {
     options.Filters.Add<GlobalExceptionFilter>();
 
-    // הודעות ה-Binding של המסגרת, בעברית
     var m = options.ModelBindingMessageProvider;
     m.SetValueMustBeANumberAccessor(field => $"השדה '{field}' חייב להיות מספר");
     m.SetAttemptedValueIsInvalidAccessor((value, field) => $"הערך '{value}' אינו תקין בשדה '{field}'");
@@ -110,7 +106,6 @@ builder.Services.AddControllers(options =>
 })
 .ConfigureApiBehaviorOptions(options =>
 {
-    // מחזיר את הודעת הוולידציה הראשונה בעברית ב-title, במבנה אחיד עם שאר השגיאות
     options.InvalidModelStateResponseFactory = context =>
     {
         var first = context.ModelState.Values
@@ -126,16 +121,20 @@ builder.Services.AddControllers(options =>
     };
 });
 
-// CORS - לאפשר את ריאקט
+// CORS - לאפשר לריאקט המקומי ולאתר שפורסם לגשת לשרת
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("React", policy => policy
-        .WithOrigins("http://localhost:3000", "http://localhost:5173")   // הכתובת של שרת ה-React שלך
+        .WithOrigins(
+            "http://localhost:3000",
+            "http://localhost:5173",
+            "https://safezone.runasp.net"
+        )
         .AllowAnyHeader()
         .AllowAnyMethod());
 });
 
-// הגבלת קצב לצ'אט: לפי כתובת IP
+// הגבלת קצב לצ'אט
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -143,15 +142,14 @@ builder.Services.AddRateLimiter(options =>
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = 15,                 // 15 הודעות
-            Window = TimeSpan.FromMinutes(1), // לדקה
+            PermitLimit = 15,
+            Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0
         }));
 });
 
 // Swagger
 builder.Services.AddEndpointsApiExplorer();
-// אפשר לבדוק טוקנים ב-Swagger
 builder.Services.AddSwaggerGen(c =>
 {
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -188,6 +186,7 @@ builder.Services.AddScoped<IShelterRepository, ShelterRepository>();
 builder.Services.AddScoped<IUserPreferenceRepository, UserPreferenceRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IShelterFeatureVoteRepository, ShelterFeatureVoteRepository>();
+
 // Services (BLL)
 builder.Services.AddScoped<IAlertZoneService, AlertZoneService>();
 builder.Services.AddScoped<IPreferenceService, PreferenceService>();
@@ -213,14 +212,14 @@ builder.Services.AddScoped<IEmergencyGuidanceService, EmergencyGuidanceService>(
 builder.Services.AddScoped<IShelterSearchService, ShelterSearchService>();
 builder.Services.AddScoped<IAddressCheckService, AddressCheckService>();
 
-// Google Routes. Timeout קצר: בזמן אזעקה עדיף הערכה מהירה מהמתנה
+// Google Routes
 builder.Services.AddHttpClient<IDistanceService, GoogleMapsDistanceService>(client =>
 {
     client.BaseAddress = new Uri("https://routes.googleapis.com/");
     client.Timeout = TimeSpan.FromSeconds(5);
 });
 
-// ───── התרעות: קריאה ברקע, מכמה שרתים (מדומה ואמיתי) ─────
+// התרעות
 builder.Services.Configure<AlertServerOptions>(
     builder.Configuration.GetSection(AlertServerOptions.SectionName));
 
@@ -228,7 +227,7 @@ builder.Services.AddHttpClient("alerts", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(
         builder.Configuration.GetValue<int?>("AlertServer:TimeoutSeconds") ?? 3);
-    // השרת האמיתי דורש את הכותרות האלה. לשרת המדומה הן לא מפריעות
+
     client.DefaultRequestHeaders.Add("Referer", "https://www.oref.org.il/");
     client.DefaultRequestHeaders.Add("X-Requested-With", "XMLHttpRequest");
     client.DefaultRequestHeaders.UserAgent.ParseAdd(
@@ -236,7 +235,7 @@ builder.Services.AddHttpClient("alerts", client =>
 })
 .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
 {
-    PooledConnectionLifetime = TimeSpan.FromMinutes(5),   // מרענן DNS, ומשאיר חיבור חם
+    PooledConnectionLifetime = TimeSpan.FromMinutes(5),
     ConnectTimeout = TimeSpan.FromSeconds(2),
     AutomaticDecompression = System.Net.DecompressionMethods.All
 });
@@ -257,20 +256,18 @@ builder.Services.AddSingleton<IActiveAlertSource>(sp =>
 
 builder.Services.AddSingleton<ActiveAlertCache>();
 builder.Services.AddSingleton<IActiveAlertCache>(sp => sp.GetRequiredService<ActiveAlertCache>());
-//שירות שרץ ברקע כל חיי המחלקה
 builder.Services.AddHostedService<AlertPollingService>();
 
-// גיאוקודינג דרך Nominatim (OpenStreetMap): בלי מפתח API
+// גיאוקודינג דרך Nominatim
 builder.Services.AddHttpClient<GeocodingTools>(client =>
 {
     client.BaseAddress = new Uri("https://nominatim.openstreetmap.org/");
     client.Timeout = TimeSpan.FromSeconds(8);
-    // חובה לפי כללי השימוש של Nominatim: שם מזהה לאפליקציה
     client.DefaultRequestHeaders.UserAgent.ParseAdd(
         "SheltersProject-StudentApp/1.0 (estherfaig865@gmail.com)");
 });
 
-// === רישום ה-ChatClient ב-DI Container ===
+// רישום ה-ChatClient
 builder.Services.AddChatClient(innerClient)
     .UseFunctionInvocation();
 
@@ -282,19 +279,15 @@ app.UseStaticFiles(new StaticFileOptions
     RequestPath = "/Images"
 });
 
-// Configure the HTTP request pipeline.
-//if (app.Environment.IsDevelopment())
-//{
-    app.UseSwagger();
-    app.UseSwaggerUI();
-//}
-//else
-//{
-    // הפניה ל-HTTPS רק בפרודקשן. בפיתוח היא שוברת את הקריאות של React
-    app.UseHttpsRedirection();
-//}
+// Swagger
+app.UseSwagger();
+app.UseSwaggerUI();
 
+app.UseHttpsRedirection();
+
+// CORS חייב להופיע לפני Authentication ו-Authorization
 app.UseCors("React");
+
 app.UseRateLimiter();
 
 app.UseAuthentication();
